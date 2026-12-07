@@ -1,88 +1,25 @@
 # whfin — контекст проекта
 
 Личный финанс-трекер (Android native), замена ZenMoney. **Полная спека: [SPEC.md](SPEC.md)** — читать перед работой.
+Основной язык общения — русский. Приоритеты: минимальный ручной ввод, спокойный продуктовый UI,
+надёжная работа с GEL и Credo; следующие расширения — TBC, небольшой watch-only crypto MVP и BOG.
 
-После каждой завершённой и проверенной итерации сразу создавать git-коммит, если пользователь явно
-не попросил оставить изменения незакоммиченными.
+После каждой завершённой и проверенной итерации сразу коммитить, если пользователь явно не попросил иначе.
 
-## Agent skills
+## Ключевые решения и правила
 
-### Issue tracker
-
-Issues are tracked in GitHub Issues for `whekin/whfin`. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-The default five-role triage vocabulary is used. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-This is a single-context repository with root domain documentation and system-wide ADRs. See
-`docs/agents/domain.md`.
-
-## Bank sign-in — общее правило
-
-Для каждого нового банка «Запомнить вход» означает зашифрованное сохранение **логина и пароля**,
-а не только короткой сессии. Использовать общий `BankCredentialStore` / `EncryptedBankCredentialStore`,
-отдельный bank key, opt-in и блокировку WHFIN. При истечении сессии после явного действия владельца
-повторять вход сохранёнными данными и запрашивать только нужное подтверждение банка. Не делать
-фоновых OTP-запросов, не сохранять OTP и не включать секреты в backup/логи/SavedStateHandle.
-Старый ciphertext Credo должен оставаться читаемым. Контракт: [docs/bank-authentication.md](docs/bank-authentication.md).
-
-## Статус
-
-Журнал этапов и открытые задачи: [docs/STATUS.md](docs/STATUS.md). В контекст не грузится — читать по необходимости:
-- открытые задачи: `grep -n '^- \[ \]' docs/STATUS.md`;
-- детали реализации прошлых этапов — поиском по теме в нём же.
-
-После каждого завершённого этапа добавлять запись **в начало** docs/STATUS.md. Сюда, в AGENTS.md, журнал не писать: этот файл загружается в каждую сессию и должен оставаться коротким (правила, решения, стек).
-Задачи также в TaskList (#1–#8), синхронизировать статусы.
-
-## Ключевые решения (не пересматривать без причины)
-
-- **Двухслойная модель**: SMS = pending-черновик в реальном времени, xlsx-выписка = источник правды,
-  реконсиляция по мерчант+дата покупки (НЕ по сумме — FX-платежи в разных валютах)
-- Суммы: minor units, Long, signed. Переводы = пара транзакций с transferPeerId, не расход/доход
-- Категоризация: словарь Merchant→Category, учится навсегда с первого присвоения
-- Автокатегоризация: встроенный GeorgiaMerchantPreset (известные сети/сервисы, exact/prefix/contains)
-  + пользовательское обучение с приоритетом над пресетом. OSM можно использовать как build-time источник
-  обновлений с атрибуцией, но не тащить полную базу в APK
-- Корректировка баланса → системная категория Unaccounted (видна в статистике)
-- Люди универсальны: отдельная Person-сущность с необязательной ролью (partner/family/friend/colleague/other),
-  роль нужна только для фильтров и не влияет на расчёты
-- Операцию можно распределить по долям: на себя, совместно, подарок человеку, долг человеку/возврат долга.
-  Категория («ресторан») и получатель пользы («Маша») — независимые измерения. Банковская Transaction
-  остаётся одной строкой для совпадения с выпиской, доли хранятся дочерними allocation-записями
-- Выписки работают отдельно по каждому банковскому счёту (IBAN из файла). Каждая загрузка сохраняет
-  период и статистику. Unmatched SMS/manual внутри подтверждённого периода не удаляются автоматически,
-  а показываются внутри результата соответствующей загрузки как «Требуют проверки»
-- EN+RU локализация и светлая/тёмная тема — с первого дня, не «потом»
-- UI-паттерн ввода: НЕ AlertDialog, а bottom sheet через общий `ui/components/FormSheet`
-  (serif-заголовок, скруглённые поля, широкая primary-кнопка, imePadding). AlertDialog
-  оставлен только для подтверждения деструктивных действий. Сложные формы (редактор
-  транзакции) — отдельным полноэкранным шагом
-
-## Стек и окружение
-
-- AGP 9.2.1 + **built-in Kotlin 2.3.10** (плагин `org.jetbrains.kotlin.android` НЕ применять!
-  `kotlin { compilerOptions {} }` DSL, не `android.kotlinOptions`)
-- Gradle 9.4.1 (wrapper), JDK 17 (zulu, установлен), compileSdk 37, targetSdk 36, minSdk 29
-  (compileSdk поднят ради Material 3 1.5 и Compose 1.12, которые он приносит; runtime-поведение
-  остаётся на 36 — targetSdk меняется отдельным осознанным шагом)
-- Compose BOM 2026.06.01, но **material3 закреплён на 1.5.0-alpha26** мимо BOM: expressive-API
-  (`MotionScheme`, `LoadingIndicator`, `ButtonShapes`) публичны только в 1.5-alpha. Из-за него
-  сериализация выровнена на 1.11.0 во ВСЕХ конфигурациях: Compose 1.12 тянет 1.7.3 через savedstate,
-  Room testing — 1.11.0, а AGP резолвит тестовый classpath согласованно с основным
-- Room 2.8.4 + KSP 2.3.10, DataStore, Glance 1.1.1
-- SDK: ~/Library/Android/sdk (platforms 35/36/36.1, build-tools до 37), adb есть, устройств пока не подключено
-- Пакет: `dev.whekin.whfin`
+- Модель данных, импорт, категоризация, доли, UI ввода: [docs/agents/key-decisions.md](docs/agents/key-decisions.md)
+  и [docs/adr/](docs/adr/) — не пересматривать без причины; читать перед изменениями там.
+- Bank sign-in: «Запомнить вход» = зашифрованные **логин и пароль** через общий
+  `BankCredentialStore`/`EncryptedBankCredentialStore`; без фоновых OTP, OTP и секреты не в
+  backup/логи/SavedStateHandle. Контракт для новых банков: [docs/bank-authentication.md](docs/bank-authentication.md).
 
 ## Приватные тестовые данные
 
 - Реальные выписки и SMS никогда не добавлять в репозиторий, документацию, previews или golden fixtures.
 - Локальные выписки подключаются только явными переменными `WHFIN_REAL_STATEMENT` или
   `WHFIN_REAL_STATEMENTS_DIR`; публичные тесты используют синтетические IBAN, карты, имена и суммы.
-- Любые скриншоты физического устройства и выгрузки базы хранятся вне репозитория либо в ignored-папках.
+- Скриншоты физического устройства и выгрузки базы — только вне репозитория или в ignored-папках.
 - **Compose previews и любые fixtures в коде — только синтетика**: IBAN строго `GE00…`
   (checksum 00), карты `•0000`-стиль, выдуманные имена/мерчанты/суммы. Никогда не копировать
   значения из реальных файлов/скриншотов/имён файлов выписок (имя файла MyCredo содержит
@@ -91,9 +28,19 @@ This is a single-context repository with root domain documentation and system-wi
   (`.githooks/pre-commit`, активируется `git config core.hooksPath .githooks` — выполнить после
   каждого свежего клона). Коммит с непройденной проверкой не делать и не обходить `--no-verify`.
 - Инцидент 2026-07-15: реальный IBAN попал в preview-фикстуры и опубликованную историю; история
-  переписана `git filter-repo` + force-push, бэкап-bundle вне репозитория. IBAN считать раскрытым.
+  переписана `git filter-repo` + force-push. IBAN считать раскрытым.
 
-## Продуктовый контекст
+## Сборка и окружение
 
-Основной язык общения — русский. Главные приоритеты: минимальный ручной ввод, спокойный продуктовый UI,
-надёжная работа с GEL и Credo; следующие расширения — TBC, небольшой watch-only crypto MVP и BOG.
+JDK 17 (zulu), SDK `~/Library/Android/sdk`, пакет `dev.whekin.whfin`. Тесты: [docs/testing.md](docs/testing.md).
+Перед правкой Gradle/зависимостей — [docs/agents/stack.md](docs/agents/stack.md) (built-in Kotlin, material3 мимо BOM).
+
+## Статус
+
+Журнал этапов и открытые задачи — [docs/STATUS.md](docs/STATUS.md) (открытые: `grep -n '^- \[ \]' docs/STATUS.md`).
+После каждого этапа добавлять запись **в начало** STATUS.md, не сюда.
+
+## Agent skills
+
+Issues — GitHub `whekin/whfin`. Tracker, triage-лейблы, domain docs (`CONTEXT.md`, `docs/adr/`):
+[docs/agents/](docs/agents/). UI: skill `whfin-ui-design`.
