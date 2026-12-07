@@ -33,6 +33,7 @@
 ## Сборка и окружение
 
 JDK 17 (zulu), SDK `~/Library/Android/sdk`, пакет `dev.whekin.whfin`. Тесты: [docs/testing.md](docs/testing.md).
+**Личный телефон — не тестовый стенд:** `connectedDebugAndroidTest` только когда единственное онлайн-устройство — одноразовый эмулятор; на телефоне никогда `adb uninstall`, `pm clear`, разрушительные миграции. Подробно: docs/testing.md.
 Перед правкой Gradle/зависимостей — [docs/agents/stack.md](docs/agents/stack.md) (built-in Kotlin, material3 мимо BOM).
 
 ## Статус
